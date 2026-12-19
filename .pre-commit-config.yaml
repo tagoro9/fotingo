@@ -22,14 +22,14 @@ repos:
     hooks:
       - id: actionlint
   - repo: https://github.com/turo/pre-commit-hooks
-    rev: v4.1.0
+    rev: v4.1.1
     hooks:
       - id: go-mod-tidy
       - id: go-fmt
       - id: go-build
       - id: gomarkdoc
   - repo: https://github.com/golangci/golangci-lint
-    rev: v2.14.0
+    rev: v2.16.0
     hooks:
       - id: golangci-lint-full
   - repo: https://github.com/jumanjihouse/pre-commit-hooks
