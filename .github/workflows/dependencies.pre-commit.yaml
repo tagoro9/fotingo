@@ -98,7 +98,7 @@ jobs:
       - name: Setup tools
         uses: open-turo/action-setup-tools@v3
       - name: Setup shfmt
-        uses: mfinelli/setup-shfmt@v4
+        uses: mfinelli/setup-shfmt@v5
       - name: Install Gomarkdoc
         shell: bash
         run: go install github.com/princjef/gomarkdoc/cmd/gomarkdoc@v1.1.0
