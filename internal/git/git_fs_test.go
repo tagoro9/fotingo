@@ -1367,3 +1367,31 @@ func (s *GitCredentialTestSuite) TestNewWithCredentialProvider_NilProvider() {
 func TestGitCredentialSuite(t *testing.T) {
 	suite.Run(t, new(GitCredentialTestSuite))
 }
+
+func TestExecCredentialProviderSkipsSSHRemotes(t *testing.T) {
+	provider := &execCredentialProvider{}
+
+	for _, remoteURL := range []string{
+		"git@github.com:org/repo.git",
+		"ssh://git@github.com/org/repo.git",
+		"git+ssh://git@github.com/org/repo.git",
+	} {
+		creds, err := provider.GetCredentials(remoteURL)
+		assert.NoError(t, err, "expected no error for SSH remote %q", remoteURL)
+		assert.Nil(t, creds, "expected nil HTTP credentials for SSH remote %q", remoteURL)
+	}
+}
+
+func TestAuthForRemoteReturnsUntypedNilForSSH(t *testing.T) {
+	g := &git{credentialProvider: &execCredentialProvider{}}
+
+	for _, remoteURL := range []string{
+		"git@github.com:org/repo.git",
+		"ssh://git@github.com/org/repo.git",
+		"git+ssh://git@github.com/org/repo.git",
+	} {
+		auth, err := g.authForRemote(remoteURL)
+		assert.NoError(t, err)
+		assert.True(t, auth == nil, "auth must be untyped nil for SSH remote %q so go-git uses SSH auth", remoteURL)
+	}
+}

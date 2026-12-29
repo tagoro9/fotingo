@@ -25,6 +25,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/format/gitignore"
 	"github.com/go-git/go-git/v5/plumbing/object"
 	"github.com/go-git/go-git/v5/plumbing/storer"
+	"github.com/go-git/go-git/v5/plumbing/transport"
 	"github.com/go-git/go-git/v5/plumbing/transport/http"
 	"github.com/go-git/go-git/v5/storage/filesystem"
 	storagefsdotgit "github.com/go-git/go-git/v5/storage/filesystem/dotgit"
@@ -309,8 +310,43 @@ func normalizeIssueID(issueID string) string {
 	return strings.ToUpper(parts[0]) + "-" + parts[1]
 }
 
+func isSSHRemoteURL(remoteURL string) bool {
+	trimmed := strings.TrimSpace(remoteURL)
+	lower := strings.ToLower(trimmed)
+	if strings.HasPrefix(lower, "ssh://") || strings.HasPrefix(lower, "git+ssh://") {
+		return true
+	}
+	if strings.Contains(trimmed, "://") {
+		return false
+	}
+	colonIdx := strings.Index(trimmed, ":")
+	if colonIdx <= 1 {
+		return false
+	}
+	hostPart := trimmed[:colonIdx]
+	return !strings.ContainsAny(hostPart, "/\\")
+}
+
+func (g *git) authForRemote(remoteURL string) (transport.AuthMethod, error) {
+	if isSSHRemoteURL(remoteURL) {
+		return nil, nil
+	}
+	credentials, err := g.credentialProvider.GetCredentials(remoteURL)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get credentials: %w", err)
+	}
+	if credentials == nil {
+		return nil, nil
+	}
+	return credentials, nil
+}
+
 // GetCredentials returns HTTP Basic Auth credentials for the given remote URL by invoking git credential fill
 func (e *execCredentialProvider) GetCredentials(remoteURL string) (*http.BasicAuth, error) {
+	if isSSHRemoteURL(remoteURL) {
+		return nil, nil
+	}
+
 	cmd := exec.Command("git", "credential", "fill")
 	cmd.Env = gitNonInteractiveEnv()
 	if e.dir != "" {
@@ -469,14 +505,14 @@ func (g *git) fetch(remote string) error {
 		return err
 	}
 
-	credentials, err := g.credentialProvider.GetCredentials(remoteURL)
+	auth, err := g.authForRemote(remoteURL)
 	if err != nil {
-		return fmt.Errorf("failed to get credentials: %w", err)
+		return err
 	}
 
 	err = remoteRef.Fetch(&gogit.FetchOptions{
 		RemoteName: remote,
-		Auth:       credentials,
+		Auth:       auth,
 	})
 
 	if err == gogit.NoErrAlreadyUpToDate {
@@ -1162,9 +1198,9 @@ func (g *git) Push() error {
 		return err
 	}
 
-	credentials, err := g.credentialProvider.GetCredentials(remoteURL)
+	auth, err := g.authForRemote(remoteURL)
 	if err != nil {
-		return fmt.Errorf("failed to get credentials: %w", err)
+		return err
 	}
 
 	(*g.messages) <- fmt.Sprintf("Pushing branch %s to remote %s", currentBranch, remote)
@@ -1178,7 +1214,7 @@ func (g *git) Push() error {
 	err = remoteRef.Push(&gogit.PushOptions{
 		RemoteName: remote,
 		RefSpecs:   []gogitConfig.RefSpec{refSpec},
-		Auth:       credentials,
+		Auth:       auth,
 	})
 
 	if err != nil && err != gogit.NoErrAlreadyUpToDate {
@@ -1463,13 +1499,13 @@ func (g *git) DoesBranchExistInRemote(branch string) (bool, error) {
 		return false, err
 	}
 
-	credentials, err := g.credentialProvider.GetCredentials(remoteURL)
+	auth, err := g.authForRemote(remoteURL)
 	if err != nil {
-		return false, fmt.Errorf("failed to get credentials: %w", err)
+		return false, err
 	}
 
 	refs, err := remoteRef.List(&gogit.ListOptions{
-		Auth: credentials,
+		Auth: auth,
 	})
 	if err != nil {
 		return false, fmt.Errorf("failed to list remote refs: %w", err)
